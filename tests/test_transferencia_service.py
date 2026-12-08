@@ -300,7 +300,7 @@ class TestHandlerUsuarioUsuario(unittest.TestCase):
 
 
 class TestHandlerUsuarioTurmaUpdateSimples(unittest.TestCase):
-    """Handler: Usuário → Turma (ativo já é celular_turma/ponto)."""
+    """Handler: Usuário → Turma (ativo já é celular_turma)."""
 
     def test_update_simples_em_celulares_turma(self):
         from handlers.handler_usuario_turma import UsuarioParaTurmaHandler
@@ -322,6 +322,54 @@ class TestHandlerUsuarioTurmaUpdateSimples(unittest.TestCase):
         self.assertEqual(id_ret, "CL-TRM-01")
         sql = cur.execute.call_args[0][0]
         self.assertIn("num_turma", sql)
+
+
+class TestHandlerUsuarioTurmaMigracaoPonto(unittest.TestCase):
+    """Handler: Usuário → Turma (migração de celulares_ponto para celulares_turma)."""
+
+    @patch("handlers.handler_usuario_turma.session", {"usuario": "admin@bp"})
+    @patch("handlers.handler_usuario_turma.sugerir_id_turma", return_value="CL-TRM-10")
+    @patch("handlers.handler_usuario_turma.fetch_one")
+    def test_migra_celular_ponto_para_celulares_turma(self, mock_fetch_one, _mock_sugerir):
+        from handlers.handler_usuario_turma import UsuarioParaTurmaHandler
+        handler = UsuarioParaTurmaHandler()
+        cur = MagicMock()
+        mock_fetch_one.return_value = {
+            "id_ativo": "CL-CEN-PTO-01",
+            "fazenda": "Central",
+            "responsavel": "Ponto Portaria",
+            "modelo": "Galaxy A15",
+            "tipo": "Smartphone",
+            "status": "Estoque",
+            "gmail_clockin": "ponto@bp.com",
+            "imei_1": "111",
+        }
+
+        id_ret = handler.executar(
+            cur,
+            id_ativo="CL-CEN-PTO-01",
+            tabela="celulares_ponto",
+            ativo_atual={"responsavel": "Ponto Portaria"},
+            payload={"turma_destino": "Turma 10"},
+        )
+
+        self.assertEqual(id_ret, "CL-TRM-10")
+        sqls = [call_args[0][0] for call_args in cur.execute.call_args_list]
+        self.assertTrue(any("INSERT INTO celulares_turma" in s for s in sqls))
+        self.assertTrue(any("INSERT INTO ativos_arquivados" in s for s in sqls))
+        self.assertTrue(any("DELETE FROM celulares_ponto" in s for s in sqls))
+        self.assertTrue(any("UPDATE historico SET id_ativo=%s" in s for s in sqls))
+        self.assertTrue(any("UPDATE atribuicoes_linha SET id_ativo=%s" in s for s in sqls))
+
+        # Status 'Estoque' deve virar 'Ativo' ao ir para turma
+        insert_turma_params = next(
+            call_args[0][1]
+            for call_args in cur.execute.call_args_list
+            if "INSERT INTO celulares_turma" in call_args[0][0]
+        )
+        self.assertEqual(insert_turma_params[0], "CL-TRM-10")
+        self.assertEqual(insert_turma_params[4], "Turma")
+        self.assertEqual(insert_turma_params[7], "Ativo")
 
 
 # ═══════════════════════════════════════════════════════════════════════════════

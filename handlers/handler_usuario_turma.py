@@ -20,6 +20,7 @@ ou o id_ativo original em caso de update simples).
 from __future__ import annotations
 
 import json
+from datetime import date
 from typing import TYPE_CHECKING
 
 from flask import session
@@ -31,8 +32,8 @@ from utils.id_generator import sugerir_id_turma
 if TYPE_CHECKING:
     import psycopg2.extensions
 
-# Tabelas que já são de turma/ponto e não precisam migrar
-_TABELAS_TURMA = {"celulares_turma", "celulares_ponto"}
+# Apenas celulares_turma já é de turma; celulares_ponto precisa migrar para celulares_turma
+_TABELAS_TURMA = {"celulares_turma"}
 
 
 class UsuarioParaTurmaHandler(TransferenciaHandler):
@@ -40,8 +41,9 @@ class UsuarioParaTurmaHandler(TransferenciaHandler):
     Tipo: 'Usuario para Turma'
 
     Dois sub-fluxos:
-        A) Ativo já está em celulares_turma ou celulares_ponto → UPDATE simples.
-        B) Ativo está em outra tabela → Migração com snapshot + DELETE.
+        A) Ativo já está em celulares_turma → UPDATE simples.
+        B) Ativo está em outra tabela (ex: celulares, celulares_ponto, celulares_inspecao)
+           → Migração com snapshot + DELETE.
     """
 
     def executar(
@@ -55,7 +57,7 @@ class UsuarioParaTurmaHandler(TransferenciaHandler):
         turma_destino = payload.get("turma_destino", "")
         fazenda_dest  = payload.get("fazenda_destino")
         setor_dest    = payload.get("setor_destino")
-        data_entrega  = payload.get("data_transferencia")
+        data_entrega  = payload.get("data_transferencia") or date.today().isoformat()
 
         if tabela in _TABELAS_TURMA:
             return self._update_turma_existente(
@@ -119,15 +121,15 @@ class UsuarioParaTurmaHandler(TransferenciaHandler):
                 turma_destino,
                 turma_destino,
                 fazenda_dest or ativo_full.get("fazenda"),
-                setor_dest   or ativo_full.get("setor"),
+                setor_dest   or ativo_full.get("setor") or "Turma",
                 ativo_full.get("modelo"),
                 ativo_full.get("tipo"),
-                ativo_full.get("status"),
+                "Ativo" if ativo_full.get("status") in (None, "Estoque") else ativo_full.get("status"),
                 ativo_full.get("uso_celular"),
                 ativo_full.get("carregador"),
                 ativo_full.get("termo_assinado"),
                 data_entrega,
-                ativo_full.get("data_devolucao"),
+                None,
                 ativo_full.get("gmail") or ativo_full.get("gmail_clockin"),
                 ativo_full.get("senha"),
                 ativo_atual.get("responsavel"),
@@ -158,9 +160,13 @@ class UsuarioParaTurmaHandler(TransferenciaHandler):
         # 5. Deleta o registro original
         cur.execute(f"DELETE FROM {tabela} WHERE id_ativo=%s", (id_ativo,))
 
-        # 6. Atualiza referências históricas com o novo id
+        # 6. Atualiza referências históricas e vínculo de chip com o novo id
         cur.execute(
             "UPDATE historico SET id_ativo=%s WHERE id_ativo=%s",
+            (novo_id, id_ativo),
+        )
+        cur.execute(
+            "UPDATE atribuicoes_linha SET id_ativo=%s WHERE id_ativo=%s",
             (novo_id, id_ativo),
         )
 
