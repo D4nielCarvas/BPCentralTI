@@ -189,6 +189,26 @@ class TestTransferenciaServiceValidacao(unittest.TestCase):
         })
         self.assertTrue(ok)
 
+    def test_ponto_turma_sem_turma_destino_rejeitado(self):
+        ok, msg = self._validar({
+            "tipo_equipamento": "Celular Ponto",
+            "id_ativo": "CL-CEN-PTO-01",
+            "tipo_transferencia": "Ponto para Turma",
+        })
+        self.assertFalse(ok)
+        self.assertIn("turma_destino", msg)
+
+    def test_ponto_turma_com_turma_aceito(self):
+        from services.transferencia_service import _HANDLERS
+        self.assertIn("Ponto para Turma", _HANDLERS)
+        ok, _ = self._validar({
+            "tipo_equipamento": "Celular Ponto",
+            "id_ativo": "CL-CEN-PTO-01",
+            "tipo_transferencia": "Ponto para Turma",
+            "turma_destino": "Turma 10",
+        })
+        self.assertTrue(ok)
+
     # ── Status bloqueados ──────────────────────────────────────────────────────
 
     def test_status_bloqueados_definidos_corretamente(self):

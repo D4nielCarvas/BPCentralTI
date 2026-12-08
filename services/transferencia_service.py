@@ -66,6 +66,7 @@ _HANDLERS: dict[str, TransferenciaHandler] = {
     "Usuario para Estoque": UsuarioParaEstoqueHandler(),
     "Usuario para Usuario": UsuarioParaUsuarioHandler(),
     "Usuario para Turma":   UsuarioParaTurmaHandler(),
+    "Ponto para Turma":     UsuarioParaTurmaHandler(),
 }
 
 _STATUS_BLOQUEADOS = {"Manutenção", "Descartado"}
@@ -144,8 +145,9 @@ class TransferenciaService:
                     )
                 except ValueError as exc:
                     # Renomeação falhou, mas transferência foi registrada
+                    destino_log = payload.get("responsavel_destino") or payload.get("turma_destino") or "Estoque"
                     log_historico(cur, id_ativo_final, tipo_eq_final,
-                                  f"Transferência: {tipo_transf} → {payload.get('responsavel_destino') or 'Estoque'}")
+                                  f"Transferência: {tipo_transf} → {destino_log}")
                     return {
                         "ok": True,
                         "id_ativo": id_ativo_final,
@@ -153,9 +155,10 @@ class TransferenciaService:
                     }
 
                 # 3f. Registra no histórico do ativo
+                destino_log = payload.get("responsavel_destino") or payload.get("turma_destino") or "Estoque"
                 log_historico(
                     cur, id_ativo_final, tipo_eq_final,
-                    f"Transferência: {tipo_transf} → {payload.get('responsavel_destino') or 'Estoque'}",
+                    f"Transferência: {tipo_transf} → {destino_log}",
                 )
 
                 # 3g. Gerenciamento automático de Chips (Linhas Celular)
@@ -172,7 +175,7 @@ class TransferenciaService:
         logger.info(
             "Transferência criada: %s [%s] → %s (por: %s)",
             id_ativo_final, tipo_transf,
-            payload.get("responsavel_destino") or "Estoque",
+            payload.get("responsavel_destino") or payload.get("turma_destino") or "Estoque",
             registrado_por,
         )
 
@@ -214,8 +217,8 @@ class TransferenciaService:
         if tipo_transf == "Usuario para Usuario" and not payload.get("responsavel_destino"):
             raise TransferenciaError("responsavel_destino é obrigatório para transferência entre usuários.")
 
-        if tipo_transf == "Usuario para Turma" and not payload.get("turma_destino"):
-            raise TransferenciaError("turma_destino é obrigatório para 'Usuario para Turma'.")
+        if tipo_transf in ("Usuario para Turma", "Ponto para Turma") and not payload.get("turma_destino"):
+            raise TransferenciaError(f"turma_destino é obrigatório para '{tipo_transf}'.")
 
     # ── Acesso ao banco ────────────────────────────────────────────────────────
 
@@ -256,7 +259,7 @@ class TransferenciaService:
         com turma_destino, mantendo o comportamento original.
         """
         resp_destino = payload.get("responsavel_destino")
-        if payload.get("tipo_transferencia") == "Usuario para Turma":
+        if payload.get("tipo_transferencia") in ("Usuario para Turma", "Ponto para Turma"):
             resp_destino = payload.get("turma_destino")
 
         data_transf = payload.get("data_transferencia") or date.today().isoformat()

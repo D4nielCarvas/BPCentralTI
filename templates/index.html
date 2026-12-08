@@ -2150,7 +2150,7 @@
 
     function openTransferenciaModal(d) {
       const tipos = ['Celular', 'Celular Ponto', 'Celular Inspeção', 'Computador', 'Impressora', 'Estabilizador', 'Starlink'];
-      const tiposTransf = ['Estoque para Fazenda', 'Fazenda para Estoque', 'Usuario para Usuario', 'Usuario para Estoque', 'Usuario para Fazenda', 'Fazenda para Usuario', 'Usuario para Turma'];
+      const tiposTransf = ['Estoque para Fazenda', 'Fazenda para Estoque', 'Usuario para Usuario', 'Usuario para Estoque', 'Usuario para Fazenda', 'Fazenda para Usuario', 'Usuario para Turma', 'Ponto para Turma'];
       const html = `<form id="modal-form"><div class="form-grid">
     ${fld('ID Ativo *', `<input name="id_ativo" required placeholder="CEL-001">`)}
     ${fld('Tipo Equipamento *', st('tipo_equipamento', {}, tipos))}
@@ -2226,9 +2226,13 @@
         show('trnsf-destino-usuario');
         show('trnsf-destino-fazenda');
         show('trnsf-setor-destino');
-      } else if (tipo === 'Usuario para Turma') {
+      } else if (tipo === 'Usuario para Turma' || tipo === 'Ponto para Turma') {
         show('trnsf-origem-usuario');
         show('trnsf-destino-turma');
+        if (tipo === 'Ponto para Turma') {
+          const eqSel = document.querySelector('#modal-form select[name="tipo_equipamento"]');
+          if (eqSel && !eqSel.value) eqSel.value = 'Celular Ponto';
+        }
       }
     }
 
